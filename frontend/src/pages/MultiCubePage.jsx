@@ -1,3 +1,4 @@
+import {solveLargeCube} from '../cube/reductionPipeline.js';
 import {inspectParity,tryParityCorrection} from '../cube/parity.js';
 import React, {useState} from 'react';
 import {Canvas,useFrame} from '@react-three/fiber';
@@ -47,8 +48,10 @@ export default function MultiCubePage(){
   const [search,setSearch]=useState(null);
   const [busy,setBusy]=useState(false);
   const workerRef=React.useRef(null);
-  React.useEffect(()=>()=>workerRef.current?.terminate(),[]);
-  const cancel=()=>{workerRef.current?.terminate();workerRef.current=null;setBusy(false);};
+  const pipelineRef=React.useRef(null);
+  const [stage,setStage]=useState('');
+  React.useEffect(()=>()=>{pipelineRef.current?.abort();workerRef.current?.terminate();},[]);
+  const cancel=()=>{pipelineRef.current?.abort();pipelineRef.current=null;setStage('');workerRef.current?.terminate();workerRef.current=null;setBusy(false);};
   const state=React.useMemo(()=>applySizedMoves(solvedState(size),size,history),[size,history]);
   const reduction=React.useMemo(()=>size>=4?inspectReduction(state,size):null,[state,size]);
   const parity=React.useMemo(()=>{if(!reduction?.centersSolved||!reduction.edgesPaired)return null;try{return inspectParity(state,size);}catch(e){return {valid3x3:false,error:e.message};}},[reduction,state,size]);
@@ -85,6 +88,24 @@ export default function MultiCubePage(){
       worker.postMessage({state,id:1,size,task});
     } catch(error){setSearch({state,result:{solved:false,limitReason:error.message}});cancel();}
   };
+  const solveAll=async()=>{
+    cancel();setBusy(true);setSearch(null);
+    const controller=new AbortController();pipelineRef.current=controller;
+    const signal=controller.signal;
+    const runStage=(task,s,n)=>new Promise((resolve,reject)=>{
+      if(signal.aborted){reject(new Error('Cancelled'));return;}
+      const worker=new Worker(new URL('../cube/solver.worker.js',import.meta.url),{type:'module'});
+      workerRef.current=worker;
+      const finish=(error,result)=>{signal.removeEventListener('abort',abort);worker.terminate();if(workerRef.current===worker)workerRef.current=null;error?reject(error):resolve(result);};
+      const abort=()=>finish(new Error('Cancelled'));
+      signal.addEventListener('abort',abort,{once:true});
+      worker.onmessage=({data})=>finish(null,data.result);
+      worker.onerror=()=>finish(new Error('Search worker failed'));
+      worker.postMessage({state:s,size:n,task,id:1});
+    });
+    const result=await solveLargeCube(state,size,{runStage,signal,onStage:setStage,solveNative:s=>solveCube({state:s,algorithm:'KOCIEMBA',signal})});
+    if(pipelineRef.current===controller){setSearch({state,result});pipelineRef.current=null;setBusy(false);setStage('');}
+  };
   const solveReduced=async()=>{
     setBusy(true);setSearch(null);
     try{
@@ -97,7 +118,7 @@ export default function MultiCubePage(){
   };
   return <section className="max-w-5xl mx-auto space-y-4">
     <h1 className="text-xl font-bold">Multi-size Cube Lab</h1>
-    <p className="text-sm text-slate-600">Experimental simulator with bounded 2×2 IDA* search. Larger cube search solvers are pending.</p>
+    <p className="text-sm text-slate-600">Experimental multi-size simulator with bounded state-based searches and reduction.</p>
     <div className="flex flex-wrap gap-2">{[2,3,4,5].map(n=><button key={n} type="button" disabled={locked} aria-pressed={n===size} className={'px-4 py-2 rounded border '+(n===size?'bg-cyan-100':'bg-white')} onClick={()=>{cancel();setSearch(null);setSize(n);setHistory([]);setShowReverse(false);}}>{n}×{n}</button>)}</div>
     <div className="h-[420px] bg-slate-100 rounded-xl overflow-hidden"><Canvas camera={{position:[5,4,5],fov:40}}><ambientLight intensity={1.5}/><directionalLight position={[5,8,5]} intensity={2}/><Stickers size={size} state={state} move={active} onComplete={complete} duration={duration}/><OrbitControls enablePan={false}/></Canvas></div>
     <div className="flex flex-wrap gap-2 items-center"><strong>{state===solvedState(size)?'Solved':'Scrambled'}</strong><button className="border rounded px-3 py-2" disabled={locked} onClick={scramble}>Scramble</button><button className="border rounded px-3 py-2" onClick={()=>setHistory(h=>h.slice(0,-1))} disabled={!history.length||locked}>Undo</button><button className="border rounded px-3 py-2" disabled={locked} onClick={()=>setHistory([])}>Reset</button><button className="border rounded px-3 py-2" onClick={()=>setShowReverse(v=>!v)}>Show inverse history</button></div>
@@ -105,11 +126,14 @@ export default function MultiCubePage(){
     {size===2&&<div className="bg-white border rounded p-3 space-y-2"><button className="border rounded px-3 py-2" disabled={locked} onClick={()=>solve()}>{busy?'Searching…':'Solve 2×2 with IDA*'}</button>{busy&&<button className="border rounded px-3 py-2" onClick={cancel}>Cancel search</button>}{search?.state===state&&<div className="text-sm">{search.result.solved?<><p>{search.result.solutionLength} moves · {search.result.nodesExpanded} expanded · {search.result.executionTimeMs.toFixed(1)} ms</p><p>{search.result.moves.join(' ')}</p><button className="border rounded px-3 py-2" disabled={locked} onClick={()=>startPlayback(search.result.moves)}>Play validated solution</button></>:<p>{search.result.limitReason}</p>}</div>}</div>}
     {reduction&&<div className="bg-white border rounded p-3 space-y-2">
       <h2 className="font-semibold">Reduction progress</h2>
+      <button className="border rounded px-3 py-2 font-semibold" disabled={locked} onClick={solveAll}>Solve entire cube (experimental)</button>
+      {stage&&<p role="status">Current stage: {stage}</p>}
+      {busy&&pipelineRef.current&&<button className="border rounded px-3 py-2" onClick={cancel}>Cancel pipeline</button>}
       <p>Centers: {reduction.centers.filter(c=>c.solved).length}/6 · Paired edges: {reduction.edges.filter(e=>e.paired).length}/12</p>
       <p className="text-sm">Bounded automatic center and edge searches are available. Parity correction is pending.</p>
       <button className="border rounded px-3 py-2" disabled={locked||reduction.centersSolved} onClick={()=>solve('centers')}>Search center solution</button>
       <button className="border rounded px-3 py-2" disabled={locked||!reduction.centersSolved||reduction.edgesPaired} onClick={()=>solve('edges')}>Search edge pairing solution</button>
-      {busy&&workerRef.current&&<button className="border rounded px-3 py-2" onClick={cancel}>Cancel search</button>}
+      {busy&&workerRef.current&&!pipelineRef.current&&<button className="border rounded px-3 py-2" onClick={cancel}>Cancel search</button>}
       <button className="border rounded px-3 py-2" disabled={locked||!parity?.valid3x3} onClick={solveReduced}>Solve reduced cube</button>
       {parity&&<p className="text-sm">{parity.error|| (parity.valid3x3?'Valid reduced 3×3':`OLL parity: ${parity.ollParity?'yes':'no'} · PLL parity: ${parity.pllParity?'yes':'no'} · Corner twist: ${parity.cornerTwist}`)}</p>}
       {parity?.pllParity&&!parity.ollParity&&size===4&&<button disabled={locked} className="border rounded px-3 py-2" onClick={()=>{try{setSearch({state,result:tryParityCorrection(state,size)});}catch(e){setSearch({state,result:{solved:false,limitReason:e.message}});}}}>Try PLL correction</button>}
