@@ -1,23 +1,42 @@
 import React, {useState} from 'react';
-import {Canvas} from '@react-three/fiber';
+import {Canvas,useFrame} from '@react-three/fiber';
 import {OrbitControls} from '@react-three/drei';
 import {solvedState,applySizedMoves,invertSizedMove} from '../cube/sizedCubeModel.js';
 
 import {COLOR_HEX} from '../cube/cubeModel.js';
 
-function Stickers({size,state}) {
+function Stickers({size,state,move,onComplete}) {
   const m=size-1, spacing=2.8/size;
-  const tiles=[];
+  const fixed=[], turning=[], pivot=React.useRef(null), elapsed=React.useRef(0), finished=React.useRef(false);
+  const match=move&&/^([2-4]?)([ULFRBD])(w?)(2|')?$/.exec(move);
+  const axis=match?({U:1,D:1,L:0,R:0,F:2,B:2})[match[2]]:0;
+  const sign=match&&'URF'.includes(match[2])?1:-1;
+  const width=match?.[3]?Number(match[1]||2):1;
+  const angle=match?-sign*Math.PI/2*(match[4]==='2'?2:match[4]==="'"?-1:1):0;
+  const bucket=p=>match&&(sign>0?p[axis]>=size-width:p[axis]<width)?turning:fixed;
+  React.useLayoutEffect(()=>{elapsed.current=0;finished.current=false;if(pivot.current)pivot.current.rotation.set(0,0,0);},[move]);
+  useFrame((_,dt)=>{
+    if(!move||finished.current||!pivot.current)return;
+    elapsed.current+=dt;
+    const t=Math.min(1,elapsed.current/.24);
+    pivot.current.rotation[['x','y','z'][axis]]=angle*(1-Math.pow(1-t,3));
+    if(t===1){finished.current=true;onComplete();}
+  });
+  for(let x=0;x<size;x++)for(let y=0;y<size;y++)for(let z=0;z<size;z++){
+    if(![x,y,z].some(v=>v===0||v===m))continue;
+    const p=[x,y,z];
+    bucket(p).push(<mesh key={'body-'+p.join('-')} position={p.map(v=>(v-m/2)*spacing)}><boxGeometry args={[spacing*.98,spacing*.98,spacing*.98]}/><meshStandardMaterial color="#111827"/></mesh>);
+  }
   for(let f=0;f<6;f++) for(let r=0;r<size;r++) for(let c=0;c<size;c++){
     const p=[[c,m,r],[0,m-r,c],[c,m-r,m],[m,m-r,m-c],[m-c,m-r,0],[c,0,m-r]][f];
     const normal=[[0,1,0],[-1,0,0],[0,0,1],[1,0,0],[0,0,-1],[0,-1,0]][f];
     const rotation=[[-Math.PI/2,0,0],[0,-Math.PI/2,0],[0,0,0],[0,Math.PI/2,0],[0,Math.PI,0],[Math.PI/2,0,0]][f];
     const i=f*size*size+r*size+c;
-    tiles.push(<mesh key={i} position={p.map((v,k)=>(v-m/2)*spacing+normal[k]*spacing*0.501)} rotation={rotation}>
+    bucket(p).push(<mesh key={i} position={p.map((v,k)=>(v-m/2)*spacing+normal[k]*spacing*.501)} rotation={rotation}>
       <planeGeometry args={[spacing*.88,spacing*.88]}/><meshStandardMaterial color={COLOR_HEX[state[i]]}/>
     </mesh>);
   }
-  return <group><mesh><boxGeometry args={[2.8,2.8,2.8]}/><meshStandardMaterial color="#111827"/></mesh>{tiles}</group>;
+  return <group>{fixed}<group ref={pivot}>{turning}</group></group>;
 }
 export default function MultiCubePage(){
   const [size,setSize]=useState(2);
@@ -30,7 +49,9 @@ export default function MultiCubePage(){
   const state=React.useMemo(()=>applySizedMoves(solvedState(size),size,history),[size,history]);
   const moves=[...'ULFRBD'].flatMap(f=>['',"'",'2'].map(s=>f+s));
   const wide=size>2?[...'ULFRBD'].flatMap(f=>['',"'",'2'].map(s=>f+'w'+s)):[];
-  const add=m=>setHistory(h=>[...h,m]);
+  const [active,setActive]=useState(null);
+  const add=m=>{if(!active&&!busy)setActive(m);};
+  const complete=()=>{if(active){setHistory(h=>[...h,active]);setActive(null);}};
   const scramble=()=>{
     const pool=[...moves,...wide], seq=[];
     while(seq.length<20){const m=pool[Math.floor(Math.random()*pool.length)];if(m[0]!==seq.at(-1)?.[0])seq.push(m);}
@@ -52,11 +73,11 @@ export default function MultiCubePage(){
   return <section className="max-w-5xl mx-auto space-y-4">
     <h1 className="text-xl font-bold">Multi-size Cube Lab</h1>
     <p className="text-sm text-slate-600">Experimental simulator with bounded 2×2 IDA* search. Larger cube search solvers are pending.</p>
-    <div className="flex flex-wrap gap-2">{[2,3,4,5].map(n=><button key={n} type="button" aria-pressed={n===size} className={'px-4 py-2 rounded border '+(n===size?'bg-cyan-100':'bg-white')} onClick={()=>{cancel();setSearch(null);setSize(n);setHistory([]);setShowReverse(false);}}>{n}×{n}</button>)}</div>
-    <div className="h-[420px] bg-slate-100 rounded-xl overflow-hidden"><Canvas camera={{position:[5,4,5],fov:40}}><ambientLight intensity={1.5}/><directionalLight position={[5,8,5]} intensity={2}/><Stickers size={size} state={state}/><OrbitControls enablePan={false}/></Canvas></div>
-    <div className="flex flex-wrap gap-2 items-center"><strong>{state===solvedState(size)?'Solved':'Scrambled'}</strong><button className="border rounded px-3 py-2" onClick={scramble}>Scramble</button><button className="border rounded px-3 py-2" onClick={()=>setHistory(h=>h.slice(0,-1))} disabled={!history.length}>Undo</button><button className="border rounded px-3 py-2" onClick={()=>setHistory([])}>Reset</button><button className="border rounded px-3 py-2" onClick={()=>setShowReverse(v=>!v)}>Show inverse history</button></div>
-    <div className="flex flex-wrap gap-2">{[...moves,...wide].map(m=><button key={m} className="bg-white border rounded px-3 py-2 font-mono" onClick={()=>add(m)}>{m}</button>)}</div>
-    {size===2&&<div className="bg-white border rounded p-3 space-y-2"><button className="border rounded px-3 py-2" disabled={busy} onClick={solve}>{busy?'Searching…':'Solve 2×2 with IDA*'}</button>{busy&&<button className="border rounded px-3 py-2" onClick={cancel}>Cancel search</button>}{search?.state===state&&<div className="text-sm">{search.result.solved?<><p>{search.result.solutionLength} moves · {search.result.nodesExpanded} expanded · {search.result.executionTimeMs.toFixed(1)} ms</p><p>{search.result.moves.join(' ')}</p><button className="border rounded px-3 py-2" onClick={()=>setHistory(h=>[...h,...search.result.moves])}>Apply validated solution</button></>:<p>{search.result.limitReason}</p>}</div>}</div>}
-    {showReverse&&<div className="bg-white border rounded p-3 text-sm"><strong>Inverse move history (not a search solver)</strong><p className="break-words">{reverse.join(' ')||'No moves'}</p><button className="border rounded px-3 py-2 mt-2" onClick={()=>setHistory(h=>[...h,...h.slice().reverse().map(invertSizedMove)])}>Apply inverse sequence</button></div>}
+    <div className="flex flex-wrap gap-2">{[2,3,4,5].map(n=><button key={n} type="button" disabled={!!active} aria-pressed={n===size} className={'px-4 py-2 rounded border '+(n===size?'bg-cyan-100':'bg-white')} onClick={()=>{cancel();setSearch(null);setSize(n);setHistory([]);setShowReverse(false);}}>{n}×{n}</button>)}</div>
+    <div className="h-[420px] bg-slate-100 rounded-xl overflow-hidden"><Canvas camera={{position:[5,4,5],fov:40}}><ambientLight intensity={1.5}/><directionalLight position={[5,8,5]} intensity={2}/><Stickers size={size} state={state} move={active} onComplete={complete}/><OrbitControls enablePan={false}/></Canvas></div>
+    <div className="flex flex-wrap gap-2 items-center"><strong>{state===solvedState(size)?'Solved':'Scrambled'}</strong><button className="border rounded px-3 py-2" disabled={!!active||busy} onClick={scramble}>Scramble</button><button className="border rounded px-3 py-2" onClick={()=>setHistory(h=>h.slice(0,-1))} disabled={!history.length||!!active||busy}>Undo</button><button className="border rounded px-3 py-2" disabled={!!active||busy} onClick={()=>setHistory([])}>Reset</button><button className="border rounded px-3 py-2" onClick={()=>setShowReverse(v=>!v)}>Show inverse history</button></div>
+    <div className="flex flex-wrap gap-2">{[...moves,...wide].map(m=><button key={m} className="bg-white border rounded px-3 py-2 font-mono" disabled={!!active||busy} onClick={()=>add(m)}>{m}</button>)}</div>
+    {size===2&&<div className="bg-white border rounded p-3 space-y-2"><button className="border rounded px-3 py-2" disabled={busy||!!active} onClick={solve}>{busy?'Searching…':'Solve 2×2 with IDA*'}</button>{busy&&<button className="border rounded px-3 py-2" onClick={cancel}>Cancel search</button>}{search?.state===state&&<div className="text-sm">{search.result.solved?<><p>{search.result.solutionLength} moves · {search.result.nodesExpanded} expanded · {search.result.executionTimeMs.toFixed(1)} ms</p><p>{search.result.moves.join(' ')}</p><button className="border rounded px-3 py-2" disabled={!!active||busy} onClick={()=>setHistory(h=>[...h,...search.result.moves])}>Apply validated solution</button></>:<p>{search.result.limitReason}</p>}</div>}</div>}
+    {showReverse&&<div className="bg-white border rounded p-3 text-sm"><strong>Inverse move history (not a search solver)</strong><p className="break-words">{reverse.join(' ')||'No moves'}</p><button className="border rounded px-3 py-2 mt-2" disabled={!!active||busy} onClick={()=>setHistory(h=>[...h,...h.slice().reverse().map(invertSizedMove)])}>Apply inverse sequence</button></div>}
   </section>;
 }
