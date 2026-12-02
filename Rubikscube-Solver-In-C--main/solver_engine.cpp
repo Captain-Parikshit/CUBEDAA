@@ -1,3 +1,12 @@
+// Include Windows API before legacy model headers import namespace std.
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <psapi.h>
+#endif
+
 #include <iostream>
 #include <sstream>
 #include <string>
