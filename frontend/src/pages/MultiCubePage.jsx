@@ -3,6 +3,8 @@ import {Canvas,useFrame} from '@react-three/fiber';
 import {OrbitControls} from '@react-three/drei';
 import {solvedState,applySizedMoves,invertSizedMove} from '../cube/sizedCubeModel.js';
 
+import {inspectReduction,projectReducedCube,validateLargeSolution} from '../cube/reduction.js';
+import {solveCube} from '../api/solverApi.js';
 import {COLOR_HEX} from '../cube/cubeModel.js';
 
 function Stickers({size,state,move,onComplete,duration}) {
@@ -47,6 +49,7 @@ export default function MultiCubePage(){
   React.useEffect(()=>()=>workerRef.current?.terminate(),[]);
   const cancel=()=>{workerRef.current?.terminate();workerRef.current=null;setBusy(false);};
   const state=React.useMemo(()=>applySizedMoves(solvedState(size),size,history),[size,history]);
+  const reduction=React.useMemo(()=>size>=4?inspectReduction(state,size):null,[state,size]);
   const moves=[...'ULFRBD'].flatMap(f=>['',"'",'2'].map(s=>f+s));
   const wide=size>2?[...'ULFRBD'].flatMap(f=>['',"'",'2'].map(s=>f+'w'+s)):[];
   const [active,setActive]=useState(null);
@@ -80,6 +83,16 @@ export default function MultiCubePage(){
       worker.postMessage({state,id:1});
     } catch(error){setSearch({state,result:{solved:false,limitReason:error.message}});cancel();}
   };
+  const solveReduced=async()=>{
+    setBusy(true);setSearch(null);
+    try{
+      const projected=projectReducedCube(state,size);
+      const result=await solveCube({state:projected,algorithm:'KOCIEMBA'});
+      const valid=result.solved&&result.validated&&Array.isArray(result.moves)&&validateLargeSolution(state,size,result.moves);
+      setSearch({state,result:valid?result:{solved:false,limitReason:result.limitReason||'Reduced state needs parity correction or engine could not solve it.'}});
+    }catch(error){setSearch({state,result:{solved:false,limitReason:error.message}});}
+    finally{setBusy(false);}
+  };
   return <section className="max-w-5xl mx-auto space-y-4">
     <h1 className="text-xl font-bold">Multi-size Cube Lab</h1>
     <p className="text-sm text-slate-600">Experimental simulator with bounded 2×2 IDA* search. Larger cube search solvers are pending.</p>
@@ -88,6 +101,13 @@ export default function MultiCubePage(){
     <div className="flex flex-wrap gap-2 items-center"><strong>{state===solvedState(size)?'Solved':'Scrambled'}</strong><button className="border rounded px-3 py-2" disabled={locked} onClick={scramble}>Scramble</button><button className="border rounded px-3 py-2" onClick={()=>setHistory(h=>h.slice(0,-1))} disabled={!history.length||locked}>Undo</button><button className="border rounded px-3 py-2" disabled={locked} onClick={()=>setHistory([])}>Reset</button><button className="border rounded px-3 py-2" onClick={()=>setShowReverse(v=>!v)}>Show inverse history</button></div>
     <div className="flex flex-wrap gap-2">{[...moves,...wide].map(m=><button key={m} className="bg-white border rounded px-3 py-2 font-mono" disabled={locked} onClick={()=>add(m)}>{m}</button>)}</div>
     {size===2&&<div className="bg-white border rounded p-3 space-y-2"><button className="border rounded px-3 py-2" disabled={locked} onClick={solve}>{busy?'Searching…':'Solve 2×2 with IDA*'}</button>{busy&&<button className="border rounded px-3 py-2" onClick={cancel}>Cancel search</button>}{search?.state===state&&<div className="text-sm">{search.result.solved?<><p>{search.result.solutionLength} moves · {search.result.nodesExpanded} expanded · {search.result.executionTimeMs.toFixed(1)} ms</p><p>{search.result.moves.join(' ')}</p><button className="border rounded px-3 py-2" disabled={locked} onClick={()=>startPlayback(search.result.moves)}>Play validated solution</button></>:<p>{search.result.limitReason}</p>}</div>}</div>}
+    {reduction&&<div className="bg-white border rounded p-3 space-y-2">
+      <h2 className="font-semibold">Reduction progress</h2>
+      <p>Centers: {reduction.centers.filter(c=>c.solved).length}/6 · Paired edges: {reduction.edges.filter(e=>e.paired).length}/12</p>
+      <p className="text-sm">Automatic center and edge solving is not implemented yet. Reduce manually to enable the native 3×3 solver.</p>
+      <button className="border rounded px-3 py-2" disabled={locked||!reduction.centersSolved||!reduction.edgesPaired} onClick={solveReduced}>Solve reduced cube</button>
+      {search?.state===state&&<div>{search.result.solved?<button disabled={locked} className="border rounded px-3 py-2" onClick={()=>startPlayback(search.result.moves)}>Play validated solution ({search.result.moves.length} moves)</button>:<p>{search.result.limitReason}</p>}</div>}
+    </div>}
     {playback&&<div className="bg-white border rounded p-3 space-y-2">
       <p className="text-sm font-semibold">Playback: {playback.index} / {playback.moves.length}</p>
       <progress className="w-full" value={playback.index} max={Math.max(1,playback.moves.length)}/>
