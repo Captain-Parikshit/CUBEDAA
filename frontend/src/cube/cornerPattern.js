@@ -1,11 +1,11 @@
 import {solvedState,applySizedMove} from './sizedCubeModel.js';
 const moves=[...'ULFRBD'].flatMap(f=>['',"'",'2'].map(s=>f+s));
 const goal=solvedState(2);
-// Track four distinct corner pieces by their twelve unique sticker positions.
+// Track three distinct corner pieces by their nine unique sticker positions.
 // The projection commutes with every face turn, so BFS distances are admissible.
-const groups=[[0,4,17],[1,13,16],[2,5,8],[3,9,12]];
+const groups=[[0,4,17],[1,13,16],[2,5,8]];
 const selected=groups.flat();
-const marker='abcdefghijkl';
+const marker='abcdefghi';
 const seed=Array(24).fill('.');
 selected.forEach((p,i)=>seed[p]=marker[i]);
 const root=seed.join('');
