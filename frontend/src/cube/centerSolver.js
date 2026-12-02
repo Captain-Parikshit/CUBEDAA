@@ -1,6 +1,6 @@
 import {applySizedMove,solvedState} from './sizedCubeModel.js';
 import {inspectReduction} from './reduction.js';
-export function solveCenters(state,size,{maxDepth=5,maxNodes=150000,timeoutMs=3000}={}){
+export function solveCenters(state,size,{maxDepth=7,maxNodes=300000,timeoutMs=5000}={}){
   inspectReduction(state,size);
   const goal=solvedState(size), indices=[];
   for(let f=0;f<6;f++)for(let r=1;r<size-1;r++)for(let c=1;c<size-1;c++)indices.push(f*size*size+r*size+c);
@@ -11,10 +11,10 @@ export function solveCenters(state,size,{maxDepth=5,maxNodes=150000,timeoutMs=30
   // Derive center permutations using distinct markers on every facelet.
   const labels=Array.from({length:goal.length},(_,i)=>String.fromCharCode(256+i)).join('');
   const lookup=new Map(indices.map((p,i)=>[p,i]));
-  const perms=moves.map(m=>indices.map(p=>lookup.get(applySizedMove(labels,size,m).charCodeAt(p)-256)));
+  const perms=moves.map(m=>{const rotated=applySizedMove(labels,size,m);return indices.map(p=>lookup.get(rotated.charCodeAt(p)-256));});
   if(perms.some(p=>p.some(i=>i===undefined)))throw new Error('Center projection is not closed');
   const maxChanged=Math.max(...perms.map(p=>p.filter((v,i)=>v!==i).length));
-  const h=s=>Math.ceil([...s].filter((v,i)=>v!==target[i]).length/maxChanged);
+  const h=s=>{let wrong=0;for(let i=0;i<s.length;i++)if(s[i]!==target[i])wrong++;return Math.ceil(wrong/maxChanged);};
   const start=performance.now(), path=[], seen=new Set([initial]);let nodes=0,reason=null;
   function dfs(s,g,b,last){
     if(++nodes>maxNodes||performance.now()-start>=timeoutMs){reason=nodes>maxNodes?'Node limit':'Timeout';return false;}
