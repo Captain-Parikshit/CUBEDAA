@@ -49,10 +49,27 @@ public:
         }
     }
 
+    bool validateDatabase(int offset) {
+        EdgeEncoder<BitBoardModel> encoder(offset);
+        BitBoardModel cube;
+        if (getDistance(encoder.getRank(cube)) != 0) return false;
+        // Every one-move state has abstract distance at most one.
+        for (int i=0;i<18;++i) {
+            auto move=static_cast<Rubikscube::Move>(i);
+            cube.performMove(move);
+            int distance=getDistance(encoder.getRank(cube));
+            cube.invertMove(move);
+            if(distance>1) return false;
+        }
+        return true;
+    }
+
     void createDatabase(int offset) {
-        if (loadDatabase(database, databaseSize, path)) {
+        if (offset != 0 && offset != 6) throw std::invalid_argument("Edge group offset");
+        if (loadDatabase(database, databaseSize, path) && validateDatabase(offset)) {
             return;
         }
+        database.assign(databaseSize, 0xFF);
 
         queue<int> q;
         EdgeDecoder<BitBoardModel> decoder(offset);
@@ -84,6 +101,7 @@ public:
                 cube.invertMove(static_cast<Rubikscube::Move>(i));
             }
         }
+        if (!validateDatabase(offset)) throw std::runtime_error("Edge PDB sanity check failed");
         saveDatabase(database, databaseSize, path);
     }
 };
