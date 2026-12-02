@@ -1,0 +1,40 @@
+name: CubeMind verification
+on:
+  push:
+    branches: [cubemind-v2]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check backend/server.js
+      - run: node --check backend/benchmark.js
+      - run: node --test src/cube/*.test.mjs
+        working-directory: frontend
+      - run: npm install --no-audit --no-fund
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
+  native:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja
+      - shell: msys2 {0}
+        run: |
+          cd Rubikscube-Solver-In-C--main
+          cmake -S . -B build-ci -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-ci --target solver_engine
+          g++ -std=c++17 tests/edge_orientation_test.cpp -o build-ci/edge_test.exe
+          ./build-ci/edge_test.exe
