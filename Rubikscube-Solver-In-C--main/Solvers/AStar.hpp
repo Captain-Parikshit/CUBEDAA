@@ -166,6 +166,7 @@ public:
 
         uint64_t nodesVisited = 1;
         uint64_t nodesExpanded = 0;
+        uint64_t redundantMovesPruned = 0;
         uint64_t peakSearchBytes = 0;
         size_t maxQueueSize = 1;
         bool found = false;
@@ -224,7 +225,14 @@ public:
                 continue;
             }
 
+            // Copy before insertion: unordered_map rehash can invalidate current.
+            const auto previousMove = current->second.parent;
             for (int i = 0; i < 18; ++i) {
+                if (previousMove != Rubikscube::Move::stop &&
+                    i / 3 == static_cast<int>(previousMove) / 3) {
+                    ++redundantMovesPruned;
+                    continue;
+                }
                 node.cube.performMove(static_cast<Rubikscube::Move>(i));
                 auto existing = records.find(node.cube);
                 if (existing == records.end() || existing->second.depth > node.depth + 1) {
@@ -279,6 +287,7 @@ public:
         result.stats.push_back({"initialHeuristic", to_string(startH)});
         result.stats.push_back({"maxQueueSize", to_string(maxQueueSize)});
         result.stats.push_back({"uniqueStatesStored", to_string(records.size())});
+        result.stats.push_back({"redundantMovesPruned", to_string(redundantMovesPruned)});
 
         return result;
     }
