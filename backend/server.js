@@ -17,6 +17,7 @@ class SolverBridge {
     this.pending = new Map();
     this.queue = Promise.resolve();
     this.reqSeq = 0;
+    this.generation = 0;
     this.lastEngineError = null;
   }
 
@@ -30,8 +31,11 @@ class SolverBridge {
       stdio: ['pipe', 'pipe', 'pipe'],
     });
 
-    this.rl = readline.createInterface({ input: this.proc.stdout });
+    const proc = this.proc;
+    this.rl = readline.createInterface({ input: proc.stdout });
+    const rl = this.rl;
     this.rl.on('line', (line) => {
+      if (this.proc !== proc) return;
       const trimmed = line.trim();
       if (!trimmed) return;
       try {
@@ -51,21 +55,29 @@ class SolverBridge {
       process.stderr.write(`[cpp-engine] ${chunk}`);
     });
 
-    this.proc.on('exit', (code, signal) => {
+    const fail = (err) => {
+      rl.close();
+      if (this.proc !== proc) return;
+      this.proc = null;
       this.ready = false;
-      this.lastEngineError = `Engine exited (code=${code}, signal=${signal})`;
-      for (const [id, handler] of this.pending.entries()) {
+      this.readyPromise = null;
+      this.lastEngineError = err.message;
+      for (const [id, handler] of this.pending) {
         clearTimeout(handler.timer);
-        handler.reject(new Error(this.lastEngineError));
+        handler.reject(err);
         this.pending.delete(id);
       }
-      this.proc = null;
-    });
+      if (!proc.killed && proc.exitCode === null) proc.kill('SIGKILL');
+    };
+    proc.on('error', fail);
+    proc.stdin.on('error', fail);
+    proc.on('exit', (code, signal) => fail(new Error(`Engine exited (code=${code}, signal=${signal})`)));
 
-    this.readyPromise = this.sendRaw('PING', [], 15000).then((res) => {
+    this.readyPromise = this.sendRaw('PING', [], 300000).then((res) => {
+      if (this.proc !== proc) throw new Error('Engine replaced');
       this.ready = true;
       return res;
-    });
+    }).catch(err => { fail(err); throw err; });
     return this.readyPromise;
   }
 
@@ -73,6 +85,8 @@ class SolverBridge {
     if (!this.proc || this.proc.killed) {
       return Promise.reject(new Error('Solver engine process is not running'));
     }
+    if (args.some(arg => /\s/.test(String(arg)))) return Promise.reject(new Error('Invalid whitespace in engine argument'));
+    const proc = this.proc;
     const id = `req_${++this.reqSeq}`;
     const line = [id, cmd, ...args].join(' ') + '\n';
     return new Promise((resolve, reject) => {
@@ -81,17 +95,25 @@ class SolverBridge {
         reject(new Error(`Engine command ${cmd} timed out after ${timeoutMs} ms`));
       }, timeoutMs);
       this.pending.set(id, { resolve, reject, timer });
-      this.proc.stdin.write(line);
+      proc.stdin.write(line, err => {
+        if (!err) return;
+        clearTimeout(timer);
+        this.pending.delete(id);
+        reject(err);
+      });
     });
   }
 
   enqueue(cmd, args = [], timeoutMs = 30000) {
+    const generation = this.generation;
     const run = async () => {
+      if (generation !== this.generation) throw new Error('Request cancelled');
       if (!this.proc || this.proc.killed) {
         await this.start();
       } else if (this.readyPromise) {
         await this.readyPromise;
       }
+      if (generation !== this.generation) throw new Error('Request cancelled');
       return this.sendRaw(cmd, args, timeoutMs);
     };
     const next = this.queue.then(run, run);
@@ -100,11 +122,17 @@ class SolverBridge {
   }
 
   cancelAndRestart() {
-    if (this.proc && !this.proc.killed) {
-      this.proc.kill('SIGKILL');
-    }
+    this.generation++;
+    const old = this.proc;
     this.proc = null;
     this.ready = false;
+    this.readyPromise = null;
+    for (const [id, handler] of this.pending) {
+      clearTimeout(handler.timer);
+      handler.reject(new Error('Request cancelled'));
+      this.pending.delete(id);
+    }
+    if (old && !old.killed) old.kill('SIGKILL');
     return this.start();
   }
 }
