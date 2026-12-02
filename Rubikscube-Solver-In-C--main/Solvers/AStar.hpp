@@ -156,14 +156,13 @@ public:
             return result;
         }
 
-        Parent.clear();
-        Dist.clear();
+        struct Record { int depth; Rubikscube::Move parent; };
+        unordered_map<T,Record,GenericHash> records;
 
         priority_queue<Node, vector<Node>, CompareNode> pq;
         int startH = this->getHerustic(this->cube);
         pq.push(Node(this->cube, 0, startH));
-        Parent[this->cube] = Rubikscube::Move::stop;
-        Dist[this->cube] = 0;
+        records.emplace(this->cube, Record{0, Rubikscube::Move::stop});
 
         uint64_t nodesVisited = 1;
         uint64_t nodesExpanded = 0;
@@ -174,8 +173,7 @@ public:
         auto updateMem = [&]() {
             uint64_t rssNow = getProcessMemoryBytes();
             uint64_t rssDelta = (rssNow > baseRss) ? (rssNow - baseRss) : 0;
-            uint64_t estStruct = static_cast<uint64_t>(Dist.size()) * (sizeof(T) + 48ULL)
-                               + static_cast<uint64_t>(Parent.size()) * (sizeof(T) + 48ULL)
+            uint64_t estStruct = static_cast<uint64_t>(records.size()) * (sizeof(T) + sizeof(Record) + 40ULL)
                                + static_cast<uint64_t>(pq.size()) * sizeof(Node);
             uint64_t currMem = max(rssDelta, estStruct);
             if (currMem > peakSearchBytes) peakSearchBytes = currMem;
@@ -185,12 +183,18 @@ public:
             Node node = pq.top();
             pq.pop();
 
-            if (Dist.find(node.cube) != Dist.end() && Dist[node.cube] < node.depth) {
+            auto current = records.find(node.cube);
+            if (current != records.end() && current->second.depth < node.depth) {
                 continue;
             }
 
             if (node.cube.isSolved()) {
                 found = true;
+                break;
+            }
+            if (nodesExpanded >= limits.maxNodes) {
+                result.limitReached = true;
+                result.limitReason = "Max node expansions reached";
                 break;
             }
             nodesExpanded++;
@@ -222,11 +226,12 @@ public:
 
             for (int i = 0; i < 18; ++i) {
                 node.cube.performMove(static_cast<Rubikscube::Move>(i));
-                int currHeuristic = this->getHerustic(node.cube);
-
-                if ((Dist.find(node.cube) == Dist.end()) || (Dist[node.cube] > node.depth + 1)) {
-                    Dist[node.cube] = node.depth + 1;
-                    Parent[node.cube] = static_cast<Rubikscube::Move>(i);
+                auto existing = records.find(node.cube);
+                if (existing == records.end() || existing->second.depth > node.depth + 1) {
+                    int currHeuristic = this->getHerustic(node.cube);
+                    Record record{node.depth + 1, static_cast<Rubikscube::Move>(i)};
+                    if (existing == records.end()) records.emplace(node.cube, record);
+                    else existing->second = record;
                     pq.push(Node(node.cube, node.depth + 1, currHeuristic));
                     nodesVisited++;
                     if (pq.size() > maxQueueSize) maxQueueSize = pq.size();
@@ -249,9 +254,10 @@ public:
             vector<Rubikscube::Move> moves;
             T tempCube;
             int guard = 0;
-            while (Parent.find(tempCube) != Parent.end() &&
-                   Parent[tempCube] != Rubikscube::Move::stop && guard < 100) {
-                Rubikscube::Move m = Parent[tempCube];
+            while (guard < 100) {
+                auto parent = records.find(tempCube);
+                if (parent == records.end() || parent->second.parent == Rubikscube::Move::stop) break;
+                Rubikscube::Move m = parent->second.parent;
                 moves.push_back(m);
                 tempCube.invertMove(m);
                 guard++;
@@ -272,10 +278,8 @@ public:
 
         result.stats.push_back({"initialHeuristic", to_string(startH)});
         result.stats.push_back({"maxQueueSize", to_string(maxQueueSize)});
-        result.stats.push_back({"uniqueStatesStored", to_string(Dist.size())});
+        result.stats.push_back({"uniqueStatesStored", to_string(records.size())});
 
-        Parent.clear();
-        Dist.clear();
         return result;
     }
 };
