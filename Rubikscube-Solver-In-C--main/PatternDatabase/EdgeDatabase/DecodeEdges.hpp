@@ -60,9 +60,8 @@ public:
         }
         rank %= 64;
         vector<int> orientation(12,0);
-        for(int i = 5+offset; i >= offset+0; --i){
-            int state = rank/(1<<(i-offset));
-            rank %= (1 << (i-offset));
+        for(int i = offset; i < offset+6; ++i){
+            int state = (rank >> (5-(i-offset))) & 1;
             for(int j = 0; j < 12; ++j){
                 if(permutation[j] == i){
                     orientation[j]=state;
