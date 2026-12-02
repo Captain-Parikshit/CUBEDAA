@@ -9,23 +9,30 @@
 #include <vector>
 #include <fstream>
 #include <iostream>
+#include <stdexcept>
 
 class EdgeDB {
 private:
     string path;
     vector<uint8_t> database;
-    int databaseSize = 85155840 / 2;
+    static constexpr int groupSize = 42577920;
+    int databaseSize = groupSize / 2;
+    int localIndex(int index) const {
+        if (index < 0 || index >= 2 * groupSize) throw std::out_of_range("Edge rank");
+        return index % groupSize;
+    }
     
 public:
     EdgeDB() {}
 
     EdgeDB(string path) {
         // Version the cache: legacy files used reversed orientation bits.
-        this->path = path + ".v2";
+        this->path = path + ".v3";
         database.assign(databaseSize, 0xFF);
     }
 
     void setDistance(int index, int distance) {
+        index = localIndex(index);
         if (index & 1) {
             database[index / 2] = (database[index / 2] & 15) | (distance << 4);
         } else {
@@ -34,6 +41,7 @@ public:
     }
 
     int getDistance(int index) {
+        index = localIndex(index);
         if (index & 1) {
             return (database[index / 2] >> 4) & 15;
         } else {
