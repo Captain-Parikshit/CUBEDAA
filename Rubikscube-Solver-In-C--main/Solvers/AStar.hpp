@@ -49,10 +49,8 @@ public:
 
     int getHerustic(T &cube){
         int cornerRank = cornerEncoder.getRank(cube);
-        int edgeRank1 = EdgeEncoder1.getRank(cube);
-        int edgeRank2 = EdgeEncoder2.getRank(cube);
-
-        return max({cornerDB.getDistance(cornerRank) , edgeDB1.getDistance(edgeRank1) , edgeDB2.getDistance(edgeRank2)});
+        // Edge PDBs are disabled until their orientation encoding is repaired.
+        return cornerDB.getDistance(cornerRank);
     }
 
     void solve(){
@@ -154,7 +152,7 @@ public:
             result.nodesVisited = 1;
             result.nodesExpanded = 0;
             result.peakMemoryBytes = 0;
-            result.stats.push_back({"heuristicSource", "max(CornerDB, EdgeDB1, EdgeDB2)"});
+            result.stats.push_back({"heuristicSource", "CornerDB (edge PDBs disabled)"});
             return result;
         }
 
@@ -191,6 +189,10 @@ public:
                 continue;
             }
 
+            if (node.cube.isSolved()) {
+                found = true;
+                break;
+            }
             nodesExpanded++;
 
             if ((nodesExpanded & 1023ULL) == 0ULL) {
@@ -230,12 +232,7 @@ public:
                     if (pq.size() > maxQueueSize) maxQueueSize = pq.size();
                 }
 
-                if (currHeuristic == 0 && node.cube.isSolved()) {
-                    found = true;
-                    break;
-                } else {
-                    node.cube.invertMove(static_cast<Rubikscube::Move>(i));
-                }
+                node.cube.invertMove(static_cast<Rubikscube::Move>(i));
             }
 
             if (found) break;
