@@ -20,7 +20,8 @@ public:
     EdgeDB() {}
 
     EdgeDB(string path) {
-        this->path = path;
+        // Version the cache: legacy files used reversed orientation bits.
+        this->path = path + ".v2";
         database.assign(databaseSize, 0xFF);
     }
 
