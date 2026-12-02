@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Play, Square, AlertTriangle, CheckCircle2, Cpu } from 'lucide-react';
 import { ALGORITHMS, ALGO_MAP, formatBytes } from '../data/algorithmsMeta.js';
 
@@ -12,6 +12,15 @@ export default function AlgorithmSelectorCard({
   limits,
   disabled,
 }) {
+  const [priority, setPriority] = useState('speed');
+  const recommendations = {
+    speed: ['KOCIEMBA', 'Two-phase search is designed for practical general-purpose solving; shortest paths are not guaranteed.'],
+    optimal: ['IDASTAR', 'Admissible corner heuristic and iterative deepening target shortest paths within search limits.'],
+    memory: ['IDASTAR', 'Depth-first search uses a small active path, excluding shared pattern tables.'],
+    baseline: ['BFS', 'Level-order search demonstrates shortest paths on shallow scrambles.'],
+    backtracking: ['DFS', 'Demonstrates depth-limited backtracking without an optimality guarantee.'],
+  };
+  const [recommended, reason] = recommendations[priority];
   const activeMeta = ALGO_MAP[selectedAlgo];
   const activeLimit = limits[selectedAlgo] || activeMeta.defaultLimits;
 
@@ -26,6 +35,20 @@ export default function AlgorithmSelectorCard({
         </span>
       </div>
 
+      <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-2 text-xs">
+        <label className="block font-semibold">Solver recommendation
+          <select className="block w-full mt-1 border rounded p-2 bg-white" value={priority} onChange={e=>setPriority(e.target.value)} disabled={isSolving}>
+            <option value="speed">Practical solving speed</option>
+            <option value="optimal">Shortest solution</option>
+            <option value="memory">Low search memory</option>
+            <option value="baseline">Learn breadth-first search</option>
+            <option value="backtracking">Learn depth-first search</option>
+          </select>
+        </label>
+        <p><strong>{ALGO_MAP[recommended].name}</strong> — {reason}</p>
+        <button type="button" disabled={disabled || isSolving} onClick={()=>setSelectedAlgo(recommended)} className="border border-cyan-300 rounded px-3 py-1 text-cyan-800 disabled:opacity-50">Use recommended solver</button>
+        <p className="text-slate-500">Rule-based guidance; results depend on cube state and configured limits.</p>
+      </div>
       <div className="grid grid-cols-1 gap-1.5">
         {ALGORITHMS.map((algo) => {
           const selected = algo.id === selectedAlgo;
@@ -33,6 +56,7 @@ export default function AlgorithmSelectorCard({
             <button
               key={algo.id}
               type="button"
+              disabled={isSolving}
               onClick={() => setSelectedAlgo(algo.id)}
               className={`w-full text-left px-3 py-2 rounded-lg border transition flex items-center justify-between ${
                 selected
