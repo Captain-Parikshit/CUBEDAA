@@ -1,3 +1,4 @@
+import {inspectParity,tryParityCorrection} from '../cube/parity.js';
 import React, {useState} from 'react';
 import {Canvas,useFrame} from '@react-three/fiber';
 import {OrbitControls} from '@react-three/drei';
@@ -50,6 +51,7 @@ export default function MultiCubePage(){
   const cancel=()=>{workerRef.current?.terminate();workerRef.current=null;setBusy(false);};
   const state=React.useMemo(()=>applySizedMoves(solvedState(size),size,history),[size,history]);
   const reduction=React.useMemo(()=>size>=4?inspectReduction(state,size):null,[state,size]);
+  const parity=React.useMemo(()=>{if(!reduction?.centersSolved||!reduction.edgesPaired)return null;try{return inspectParity(state,size);}catch(e){return {valid3x3:false,error:e.message};}},[reduction,state,size]);
   const moves=[...'ULFRBD'].flatMap(f=>['',"'",'2'].map(s=>f+s));
   const wide=size>2?[...'ULFRBD'].flatMap(f=>['',"'",'2'].map(s=>f+'w'+s)):[];
   const [active,setActive]=useState(null);
@@ -108,7 +110,9 @@ export default function MultiCubePage(){
       <button className="border rounded px-3 py-2" disabled={locked||reduction.centersSolved} onClick={()=>solve('centers')}>Search center solution</button>
       <button className="border rounded px-3 py-2" disabled={locked||!reduction.centersSolved||reduction.edgesPaired} onClick={()=>solve('edges')}>Search edge pairing solution</button>
       {busy&&workerRef.current&&<button className="border rounded px-3 py-2" onClick={cancel}>Cancel search</button>}
-      <button className="border rounded px-3 py-2" disabled={locked||!reduction.centersSolved||!reduction.edgesPaired} onClick={solveReduced}>Solve reduced cube</button>
+      <button className="border rounded px-3 py-2" disabled={locked||!parity?.valid3x3} onClick={solveReduced}>Solve reduced cube</button>
+      {parity&&<p className="text-sm">{parity.error|| (parity.valid3x3?'Valid reduced 3×3':`OLL parity: ${parity.ollParity?'yes':'no'} · PLL parity: ${parity.pllParity?'yes':'no'} · Corner twist: ${parity.cornerTwist}`)}</p>}
+      {parity?.pllParity&&!parity.ollParity&&size===4&&<button disabled={locked} className="border rounded px-3 py-2" onClick={()=>{try{setSearch({state,result:tryParityCorrection(state,size)});}catch(e){setSearch({state,result:{solved:false,limitReason:e.message}});}}}>Try PLL correction</button>}
       {search?.state===state&&<div>{search.result.solved?<button disabled={locked} className="border rounded px-3 py-2" onClick={()=>startPlayback(search.result.moves)}>Play validated stage solution ({search.result.moves.length} moves)</button>:<p>{search.result.limitReason}</p>}</div>}
     </div>}
     {playback&&<div className="bg-white border rounded p-3 space-y-2">
