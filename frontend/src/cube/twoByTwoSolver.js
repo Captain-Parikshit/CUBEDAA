@@ -1,3 +1,4 @@
+import {cornerPattern,projectCorners} from './cornerPattern.js';
 import {solvedState,applySizedMove} from './sizedCubeModel.js';
 const MOVES=[...'ULFRBD'].flatMap(f=>['',"'",'2'].map(s=>f+s));
 const GOAL=solvedState(2);
@@ -17,18 +18,18 @@ function buildNearGoal(){
   }
   nearGoal=distances;return distances;
 }
-function heuristic(s,table){
+function heuristic(s,table,pattern){
   let wrong=0;for(let i=0;i<24;i++)if(s[i]!==GOAL[i])wrong++;
-  return Math.max(Math.ceil(wrong/12),table.get(s)??4);
+  return Math.max(Math.ceil(wrong/12),table.get(s)??4,pattern.get(projectCorners(s))??0);
 }
 export function solveTwoByTwo(state,{maxDepth=14,maxNodes=500000,timeoutMs=3000}={}){
   if(typeof state!=='string'||state.length!==24||[...state].sort().join('')!==[...GOAL].sort().join(''))throw new Error('Invalid 2x2 sticker counts');
   const start=performance.now(),path=[],seen=new Set([state]);let expanded=0,visited=0,reason=null;
-  const thresholds=[], table=buildNearGoal();
+  const thresholds=[], table=buildNearGoal(), pattern=cornerPattern();
   function dfs(s,g,bound,last){
     visited++;
     if(visited>maxNodes||performance.now()-start>=timeoutMs){reason=visited>maxNodes?'Node limit':'Timeout';return Infinity;}
-    const f=g+heuristic(s,table);if(f>bound)return f;
+    const f=g+heuristic(s,table,pattern);if(f>bound)return f;
     if(s===GOAL)return -1;
     expanded++;let next=Infinity;
     for(const move of MOVES){
@@ -44,7 +45,7 @@ export function solveTwoByTwo(state,{maxDepth=14,maxNodes=500000,timeoutMs=3000}
     }
     return next;
   }
-  let bound=heuristic(state,table),solved=false;
+  let bound=heuristic(state,table,pattern),solved=false;
   while(bound<=maxDepth&&!reason){
     thresholds.push(bound);
     const r=dfs(state,0,bound,'');
@@ -54,5 +55,5 @@ export function solveTwoByTwo(state,{maxDepth=14,maxNodes=500000,timeoutMs=3000}
   }
   const moves=solved?path.slice():[];
   const validated=solved&&moves.reduce((s,m)=>applySizedMove(s,2,m),state)===GOAL;
-  return {algorithm:'IDA* 2x2',solved:validated,validated,moves,solutionLength:moves.length,nodesExpanded:expanded,nodesVisited:visited,executionTimeMs:performance.now()-start,thresholds,heuristicTableStates:table.size,limitReason:validated?null:reason||'Depth limit or unreachable state'};
+  return {algorithm:'IDA* 2x2',solved:validated,validated,moves,solutionLength:moves.length,nodesExpanded:expanded,nodesVisited:visited,executionTimeMs:performance.now()-start,thresholds,heuristicTableStates:table.size,cornerPatternStates:pattern.size,limitReason:validated?null:reason||'Depth limit or unreachable state'};
 }
