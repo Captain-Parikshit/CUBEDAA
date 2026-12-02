@@ -502,6 +502,7 @@ export default function App() {
         >
           {page === 'dashboard' && (
             <DashboardPage
+              solutionRecords={solutionRecords}
               cubeState={cubeState}
               selectedAlgo={selectedAlgo}
               lastResult={lastResult}
