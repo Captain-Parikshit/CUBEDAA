@@ -72,7 +72,7 @@ export default function MultiCubePage(){
   };
   const [showReverse,setShowReverse]=useState(false);
   const reverse=history.slice().reverse().map(invertSizedMove);
-  const solve=()=>{
+  const solve=(task='2x2')=>{
     cancel();setBusy(true);setSearch(null);
     try {
       const worker=new Worker(new URL('../cube/solver.worker.js',import.meta.url),{type:'module'});
@@ -80,7 +80,7 @@ export default function MultiCubePage(){
       const finish=result=>{if(workerRef.current!==worker)return;setSearch({state,result});cancel();};
       worker.onmessage=({data})=>finish(data.result);
       worker.onerror=()=>finish({solved:false,limitReason:'Search worker failed'});
-      worker.postMessage({state,id:1});
+      worker.postMessage({state,id:1,size,task});
     } catch(error){setSearch({state,result:{solved:false,limitReason:error.message}});cancel();}
   };
   const solveReduced=async()=>{
@@ -100,13 +100,15 @@ export default function MultiCubePage(){
     <div className="h-[420px] bg-slate-100 rounded-xl overflow-hidden"><Canvas camera={{position:[5,4,5],fov:40}}><ambientLight intensity={1.5}/><directionalLight position={[5,8,5]} intensity={2}/><Stickers size={size} state={state} move={active} onComplete={complete} duration={duration}/><OrbitControls enablePan={false}/></Canvas></div>
     <div className="flex flex-wrap gap-2 items-center"><strong>{state===solvedState(size)?'Solved':'Scrambled'}</strong><button className="border rounded px-3 py-2" disabled={locked} onClick={scramble}>Scramble</button><button className="border rounded px-3 py-2" onClick={()=>setHistory(h=>h.slice(0,-1))} disabled={!history.length||locked}>Undo</button><button className="border rounded px-3 py-2" disabled={locked} onClick={()=>setHistory([])}>Reset</button><button className="border rounded px-3 py-2" onClick={()=>setShowReverse(v=>!v)}>Show inverse history</button></div>
     <div className="flex flex-wrap gap-2">{[...moves,...wide].map(m=><button key={m} className="bg-white border rounded px-3 py-2 font-mono" disabled={locked} onClick={()=>add(m)}>{m}</button>)}</div>
-    {size===2&&<div className="bg-white border rounded p-3 space-y-2"><button className="border rounded px-3 py-2" disabled={locked} onClick={solve}>{busy?'Searching…':'Solve 2×2 with IDA*'}</button>{busy&&<button className="border rounded px-3 py-2" onClick={cancel}>Cancel search</button>}{search?.state===state&&<div className="text-sm">{search.result.solved?<><p>{search.result.solutionLength} moves · {search.result.nodesExpanded} expanded · {search.result.executionTimeMs.toFixed(1)} ms</p><p>{search.result.moves.join(' ')}</p><button className="border rounded px-3 py-2" disabled={locked} onClick={()=>startPlayback(search.result.moves)}>Play validated solution</button></>:<p>{search.result.limitReason}</p>}</div>}</div>}
+    {size===2&&<div className="bg-white border rounded p-3 space-y-2"><button className="border rounded px-3 py-2" disabled={locked} onClick={()=>solve()}>{busy?'Searching…':'Solve 2×2 with IDA*'}</button>{busy&&<button className="border rounded px-3 py-2" onClick={cancel}>Cancel search</button>}{search?.state===state&&<div className="text-sm">{search.result.solved?<><p>{search.result.solutionLength} moves · {search.result.nodesExpanded} expanded · {search.result.executionTimeMs.toFixed(1)} ms</p><p>{search.result.moves.join(' ')}</p><button className="border rounded px-3 py-2" disabled={locked} onClick={()=>startPlayback(search.result.moves)}>Play validated solution</button></>:<p>{search.result.limitReason}</p>}</div>}</div>}
     {reduction&&<div className="bg-white border rounded p-3 space-y-2">
       <h2 className="font-semibold">Reduction progress</h2>
       <p>Centers: {reduction.centers.filter(c=>c.solved).length}/6 · Paired edges: {reduction.edges.filter(e=>e.paired).length}/12</p>
-      <p className="text-sm">Automatic center and edge solving is not implemented yet. Reduce manually to enable the native 3×3 solver.</p>
+      <p className="text-sm">Bounded automatic center search is available. Edge pairing and parity correction are still manual.</p>
+      <button className="border rounded px-3 py-2" disabled={locked||reduction.centersSolved} onClick={()=>solve('centers')}>Search center solution</button>
+      {busy&&workerRef.current&&<button className="border rounded px-3 py-2" onClick={cancel}>Cancel search</button>}
       <button className="border rounded px-3 py-2" disabled={locked||!reduction.centersSolved||!reduction.edgesPaired} onClick={solveReduced}>Solve reduced cube</button>
-      {search?.state===state&&<div>{search.result.solved?<button disabled={locked} className="border rounded px-3 py-2" onClick={()=>startPlayback(search.result.moves)}>Play validated solution ({search.result.moves.length} moves)</button>:<p>{search.result.limitReason}</p>}</div>}
+      {search?.state===state&&<div>{search.result.solved?<button disabled={locked} className="border rounded px-3 py-2" onClick={()=>startPlayback(search.result.moves)}>Play validated stage solution ({search.result.moves.length} moves)</button>:<p>{search.result.limitReason}</p>}</div>}
     </div>}
     {playback&&<div className="bg-white border rounded p-3 space-y-2">
       <p className="text-sm font-semibold">Playback: {playback.index} / {playback.moves.length}</p>
