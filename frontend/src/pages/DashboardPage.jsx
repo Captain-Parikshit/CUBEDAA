@@ -45,6 +45,7 @@ function NetPreview({ state }) {
 }
 
 export default function DashboardPage({
+  solutionRecords = [],
   cubeState,
   selectedAlgo,
   lastResult,
@@ -53,6 +54,8 @@ export default function DashboardPage({
   onNavigate,
   onQuickScramble,
 }) {
+  const attempts = solutionRecords.map(record => record.result);
+  const verified = attempts.filter(r => r.solved === true && r.validated === true);
   const solved = isSolvedState(cubeState);
   const algoMeta = ALGO_MAP[selectedAlgo];
 
@@ -123,11 +126,11 @@ export default function DashboardPage({
             <Clock className="w-4 h-4 text-purple-600" />
           </div>
           <div className="mt-2 text-lg font-semibold font-mono text-slate-900">
-            {lastResult ? `${lastResult.executionTimeMs.toFixed(2)} ms` : '—'}
+            {lastResult ? `${Number(lastResult.executionTimeMs ?? 0).toFixed(2)} ms` : '—'}
           </div>
           <p className="text-[11px] text-slate-500 mt-1">
             {lastResult
-              ? `${lastResult.nodesExpanded.toLocaleString()} nodes expanded`
+              ? `${(lastResult.nodesExpanded ?? '—').toLocaleString()} nodes expanded`
               : 'Run a solve in 3D Workspace'}
           </p>
         </div>
@@ -148,6 +151,25 @@ export default function DashboardPage({
         </div>
       </div>
 
+      <section className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+        <div className="flex flex-wrap justify-between gap-2">
+          <div><h2 className="font-semibold text-sm">Saved solve performance</h2><p className="text-xs text-slate-500">Recent native 3×3 responses in this browser; scramble difficulty and limits vary.</p></div>
+          <button className="text-xs border rounded px-3 py-2" onClick={()=>onNavigate('history')}>View history</button>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          {[['Recorded attempts',attempts.length],['Verified solves',verified.length],['Verified rate',attempts.length?(100*verified.length/attempts.length).toFixed(1)+'%':'—']].map(([label,value])=><div key={label} className="bg-slate-50 rounded-lg p-3"><p className="text-xs text-slate-500">{label}</p><p className="text-xl font-semibold">{value}</p></div>)}
+        </div>
+        {Object.values(ALGO_MAP).map(a=>{
+          const runs=attempts.filter(r=>r.algorithm===a.id), successes=runs.filter(r=>r.solved===true&&r.validated===true);
+          const times=successes.map(r=>r.executionTimeMs).filter(Number.isFinite).sort((x,y)=>x-y);
+          const mid=Math.floor(times.length/2), median=times.length?(times[mid]+times[Math.floor((times.length-1)/2)])/2:null;
+          return <div key={a.id} className="space-y-1 text-xs">
+            <div className="flex flex-wrap justify-between gap-1"><strong>{a.name}</strong><span>{successes.length}/{runs.length} verified · median successful time {median===null?'—':median.toFixed(2)+' ms'}</span></div>
+            <div className="h-2 rounded bg-slate-100 overflow-hidden"><div className="h-full rounded" style={{backgroundColor:a.chartColor,width:(runs.length?100*successes.length/runs.length:0)+'%'}}/></div>
+          </div>;
+        })}
+        <p className="text-xs text-slate-500">These observational results are not a controlled speed ranking.</p>
+      </section>
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <div className="lg:col-span-5 bg-white border border-slate-200/90 rounded-xl p-5 flex flex-col justify-between shadow-sm">
           <div>
