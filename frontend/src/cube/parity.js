@@ -31,23 +31,37 @@ export function inspectParity(state,size){
  return {cornerTwist,ollParity,pllParity,valid3x3:cornerTwist===0&&!ollParity&&!pllParity};
 }
 
- // Try standard wide-turn PLL parity candidates in multiple orientations.
- // Never accept a sequence unless the full reduced state passes validation.
- export function tryParityCorrection(state,size){
-   const before=inspectParity(state,size);
-   if(before.valid3x3)return {solved:true,moves:[],parity:before};
-   if(size!==4||before.cornerTwist||before.ollParity)return {solved:false,moves:[],limitReason:'Automatic correction unavailable for this parity case'};
-   const base="Rw2 R2 U2 Rw2 R2 Uw2 Rw2 R2 Uw2".split(' ');
-   const orientations=['URFLBD','ULBRFD','UFLBRD','UBRFLD'];
-   const canonical='URFLBD';
-   for(const orientation of orientations){
-     const seq=base.map(m=>orientation[canonical.indexOf(m[0])]+m.slice(1));
-     for(const moves of [seq,seq.slice().reverse().map(invertSizedMove)]){
-       try{
-         const next=applySizedMoves(state,size,moves),parity=inspectParity(next,size);
-         if(parity.valid3x3)return {solved:true,moves,parity};
-       }catch{/* Candidate did not preserve reduction. */}
-     }
-   }
-   return {solved:false,moves:[],limitReason:'No validated PLL correction found'};
+// Generate correction candidates using inner slices expressed as wide + outer inverse.
+const inner=(face,suffix='')=>[face+'w'+suffix,face+(suffix==='2'?'2':suffix==="'"?'':"'")];
+const pll=[...inner('R','2'),'U2',...inner('R','2'),'Uw2',...inner('R','2'),'Uw2'];
+// Standard wide-turn OLL candidate, with x rotation absorbed into subsequent face labels.
+const oll="Rw U2 Rw U2 Rw' U2 Rw U2 Lw' U2 3Rw' U2 Rw U2 Rw' U2 Rw'".split(' ');
+const orientations=['URFLBD','ULBRFD','UFLBRD','UBRFLD'];
+function candidates(base){
+ const out=[];
+ for(const orientation of orientations){
+   const seq=base.map(m=>m.replace(/[URFLBD]/,f=>orientation['URFLBD'.indexOf(f)]));
+   out.push(seq,seq.slice().reverse().map(invertSizedMove));
  }
+ return out;
+}
+export function tryParityCorrection(state,size){
+ const before=inspectParity(state,size);
+ if(before.valid3x3)return {solved:true,moves:[],parity:before};
+ if(size!==4||before.cornerTwist)return {solved:false,moves:[],limitReason:'Automatic correction unavailable for this parity case'};
+ const queue=[{state,moves:[],parity:before}],seen=new Set([state]);
+ const score=p=>Number(p.ollParity)+Number(p.pllParity);
+ for(let i=0;i<queue.length;i++){
+   const node=queue[i];
+   for(const seq of candidates(node.parity.ollParity?oll:pll)){
+     try{
+       const next=applySizedMoves(node.state,size,seq),parity=inspectParity(next,size);
+       if(parity.cornerTwist||seen.has(next))continue;
+       const moves=[...node.moves,...seq];
+       if(parity.valid3x3)return {solved:true,moves,parity};
+       if(score(parity)<score(node.parity)){seen.add(next);queue.push({state:next,moves,parity});}
+     }catch{/* Reject candidates that do not preserve reduction. */}
+   }
+ }
+ return {solved:false,moves:[],limitReason:'No validated parity correction found'};
+}
