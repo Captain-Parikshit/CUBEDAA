@@ -104,8 +104,9 @@ export default function MultiCubePage(){
     {reduction&&<div className="bg-white border rounded p-3 space-y-2">
       <h2 className="font-semibold">Reduction progress</h2>
       <p>Centers: {reduction.centers.filter(c=>c.solved).length}/6 · Paired edges: {reduction.edges.filter(e=>e.paired).length}/12</p>
-      <p className="text-sm">Bounded automatic center search is available. Edge pairing and parity correction are still manual.</p>
+      <p className="text-sm">Bounded automatic center and edge searches are available. Parity correction is pending.</p>
       <button className="border rounded px-3 py-2" disabled={locked||reduction.centersSolved} onClick={()=>solve('centers')}>Search center solution</button>
+      <button className="border rounded px-3 py-2" disabled={locked||!reduction.centersSolved||reduction.edgesPaired} onClick={()=>solve('edges')}>Search edge pairing solution</button>
       {busy&&workerRef.current&&<button className="border rounded px-3 py-2" onClick={cancel}>Cancel search</button>}
       <button className="border rounded px-3 py-2" disabled={locked||!reduction.centersSolved||!reduction.edgesPaired} onClick={solveReduced}>Solve reduced cube</button>
       {search?.state===state&&<div>{search.result.solved?<button disabled={locked} className="border rounded px-3 py-2" onClick={()=>startPlayback(search.result.moves)}>Play validated stage solution ({search.result.moves.length} moves)</button>:<p>{search.result.limitReason}</p>}</div>}
