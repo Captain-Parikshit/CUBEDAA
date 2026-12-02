@@ -25,6 +25,7 @@ import {
 } from './cube/cubeModel.js';
 import { soundEngine } from './utils/soundEngine.js';
 
+const MultiCubePage = lazy(() => import('./pages/MultiCubePage.jsx'));
 const DashboardPage = lazy(() => import('./pages/DashboardPage.jsx'));
 const ComparisonPage = lazy(() => import('./pages/ComparisonPage.jsx'));
 const LearningPage = lazy(() => import('./pages/LearningPage.jsx'));
@@ -41,6 +42,7 @@ function buildDefaultLimits() {
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'cube', label: 'Interactive Cube', icon: Box },
+  { id: 'multi', label: 'Multi-size Cube Lab', icon: Box },
   { id: 'compare', label: 'Algorithm Comparison', icon: GitCompare },
   { id: 'learn', label: 'Algorithm Learning', icon: BookOpen },
   { id: 'settings', label: 'Settings', icon: SettingsIcon },
@@ -598,6 +600,8 @@ export default function App() {
               onLoadSolutionToCube={handleLoadSolutionToCube}
             />
           )}
+
+          {page === 'multi' && <MultiCubePage />}
 
           {page === 'learn' && <LearningPage />}
 
