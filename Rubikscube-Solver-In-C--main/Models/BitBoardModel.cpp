@@ -277,14 +277,18 @@ public:
     }
 
     uint64_t fastHash() const {
+        // Order-sensitive word mixing followed by a 64-bit avalanche.
         uint64_t h = 0x9e3779b97f4a7c15ULL;
         for (int i = 0; i < 6; ++i) {
-            uint64_t x = cube[i] + 0x9e3779b97f4a7c15ULL + (h << 6) + (h >> 2);
-            x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ULL;
-            x = (x ^ (x >> 27)) * 0x94d049bb133111ebULL;
-            h ^= (x ^ (x >> 31));
+            h ^= cube[i];
+            h = (h << 27) | (h >> 37);
+            h *= 0x9e3779b185ebca87ULL;
         }
-        return h;
+        h ^= h >> 30;
+        h *= 0xbf58476d1ce4e5b9ULL;
+        h ^= h >> 27;
+        h *= 0x94d049bb133111ebULL;
+        return h ^ (h >> 31);
     }
 
     string toStateString() const {
