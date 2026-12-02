@@ -1,16 +1,34 @@
 import {solvedState,applySizedMove} from './sizedCubeModel.js';
 const MOVES=[...'ULFRBD'].flatMap(f=>['',"'",'2'].map(s=>f+s));
 const GOAL=solvedState(2);
-// A face turn changes at most 12 stickers on adjacent faces, plus 4 on its own.
-function heuristic(s){let wrong=0;for(let i=0;i<24;i++)if(s[i]!==GOAL[i])wrong++;return Math.ceil(wrong/16);}
+// Exact reverse BFS distances for all states within three face turns.
+// A state absent from this complete table needs at least four turns.
+let nearGoal;
+function buildNearGoal(){
+  if(nearGoal)return nearGoal;
+  const distances=new Map([[GOAL,0]]),queue=[GOAL];
+  for(let i=0;i<queue.length;i++){
+    const s=queue[i],d=distances.get(s);
+    if(d===3)continue;
+    for(const m of MOVES){
+      const child=applySizedMove(s,2,m);
+      if(!distances.has(child)){distances.set(child,d+1);queue.push(child);}
+    }
+  }
+  nearGoal=distances;return distances;
+}
+function heuristic(s,table){
+  let wrong=0;for(let i=0;i<24;i++)if(s[i]!==GOAL[i])wrong++;
+  return Math.max(Math.ceil(wrong/12),table.get(s)??4);
+}
 export function solveTwoByTwo(state,{maxDepth=14,maxNodes=500000,timeoutMs=3000}={}){
   if(typeof state!=='string'||state.length!==24||[...state].sort().join('')!==[...GOAL].sort().join(''))throw new Error('Invalid 2x2 sticker counts');
   const start=performance.now(),path=[],seen=new Set([state]);let expanded=0,visited=0,reason=null;
-  const thresholds=[];
+  const thresholds=[], table=buildNearGoal();
   function dfs(s,g,bound,last){
     visited++;
     if(visited>maxNodes||performance.now()-start>=timeoutMs){reason=visited>maxNodes?'Node limit':'Timeout';return Infinity;}
-    const f=g+heuristic(s);if(f>bound)return f;
+    const f=g+heuristic(s,table);if(f>bound)return f;
     if(s===GOAL)return -1;
     expanded++;let next=Infinity;
     for(const move of MOVES){
@@ -26,7 +44,7 @@ export function solveTwoByTwo(state,{maxDepth=14,maxNodes=500000,timeoutMs=3000}
     }
     return next;
   }
-  let bound=heuristic(state),solved=false;
+  let bound=heuristic(state,table),solved=false;
   while(bound<=maxDepth&&!reason){
     thresholds.push(bound);
     const r=dfs(state,0,bound,'');
@@ -36,5 +54,5 @@ export function solveTwoByTwo(state,{maxDepth=14,maxNodes=500000,timeoutMs=3000}
   }
   const moves=solved?path.slice():[];
   const validated=solved&&moves.reduce((s,m)=>applySizedMove(s,2,m),state)===GOAL;
-  return {algorithm:'IDA* 2x2',solved:validated,validated,moves,solutionLength:moves.length,nodesExpanded:expanded,nodesVisited:visited,executionTimeMs:performance.now()-start,thresholds,limitReason:validated?null:reason||'Depth limit or unreachable state'};
+  return {algorithm:'IDA* 2x2',solved:validated,validated,moves,solutionLength:moves.length,nodesExpanded:expanded,nodesVisited:visited,executionTimeMs:performance.now()-start,thresholds,heuristicTableStates:table.size,limitReason:validated?null:reason||'Depth limit or unreachable state'};
 }
