@@ -9,6 +9,7 @@ import {
   VolumeX,
   Cpu,
 } from 'lucide-react';
+import SearchMetrics from './components/SearchMetrics.jsx';
 import RubiksCube3D from './components/RubiksCube3D.jsx';
 import ManualControlsPanel from './components/ManualControlsPanel.jsx';
 import AlgorithmSelectorCard from './components/AlgorithmSelectorCard.jsx';
@@ -569,6 +570,7 @@ export default function App() {
                   disabled={Boolean(activeMove) || playbackSession?.isPlaying}
                 />
 
+                <SearchMetrics result={lastResult} />
                 <ManualControlsPanel
                   cubeState={cubeState}
                   onMove={enqueueManualMove}
