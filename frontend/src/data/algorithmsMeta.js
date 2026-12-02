@@ -1,0 +1,111 @@
+export const ALGORITHMS = [
+  {
+    id: 'ASTAR',
+    name: 'A* Search',
+    shortName: 'A*',
+    tier: 'Primary',
+    accent: 'cyan',
+    badgeClass: 'bg-cyan-50 text-cyan-700 border-cyan-200',
+    chartColor: '#0284c7',
+    tagline: 'Best-first heuristic search using Pattern Databases',
+    formula: 'f(n) = g(n) + h(n)',
+    defaultLimits: { maxDepth: 20, maxNodes: 800000, maxMemoryMB: 512, timeoutMs: 15000 },
+    principle:
+      'Maintains a priority queue ordered by f(n) = g(n) + h(n), where g(n) is the move depth from the scramble and h(n) is the maximum heuristic lookup across the precomputed Corner and Edge Pattern Databases.',
+    dataStructures: ['Min-Priority Queue (Open Set)', 'Hash Map for Best Depth (Dist)', 'Hash Map for Parent Move Reconstruction', '4-bit Packed Nibble Pattern Databases'],
+    timeComplexity: 'O(b^d*) worst-case, dramatically pruned by PDB heuristic; typically solves 6–11 move scrambles in milliseconds, slows on 13+ moves due to hash/queue overhead.',
+    spaceComplexity: 'O(|V_explored|) — stores every visited cube state and parent pointer in hash maps, causing steep memory growth on deeper scrambles.',
+    advantages: ['Guarantees shortest-path solution under an admissible heuristic', 'Expands far fewer nodes than blind BFS', 'Reuses exact existing PDB infrastructure'],
+    disadvantages: ['High memory consumption (tens to hundreds of MB on deeper scrambles)', 'Hash-table & heap overhead per node slows deep searches'],
+    cubeApplication: 'Uses BitBoardModel (6 × uint64_t) with CornerDB (8! × 3^7 states) and two 6-edge EdgeDB tables.',
+  },
+  {
+    id: 'IDASTAR',
+    name: 'IDA* Search',
+    shortName: 'IDA*',
+    tier: 'Primary',
+    accent: 'indigo',
+    badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+    chartColor: '#4f46e5',
+    tagline: 'Iterative deepening A* with O(d) memory footprint',
+    formula: 'threshold_next = min { f(n) | f(n) > threshold }',
+    defaultLimits: { maxDepth: 20, maxNodes: 3000000, maxMemoryMB: 256, timeoutMs: 15000 },
+    principle:
+      'Replaces A*’s open/closed hash tables with depth-first search bounded by an increasing f-cost threshold. Each iteration prunes any branch where g(n) + h(n) > threshold and advances the threshold to the smallest exceeded f-value.',
+    dataStructures: ['Implicit Recursion Call Stack', 'Current Move Path Vector', 'Admissible Corner Pattern Database', 'Same-Face / Commutative Move Pruning'],
+    timeComplexity: 'Exponential in remaining effective depth beyond heuristic, but avoids heap & hash-map allocation, making node expansion significantly faster than A*.',
+    spaceComplexity: 'O(d) — only stores the current search path of depth d (~1–2 KB), eliminating A*’s memory bottleneck.',
+    advantages: ['Finds optimal solutions with negligible search memory', 'Significantly faster per-node expansion than A*', 'Ideal for 8–14+ move optimal solving'],
+    disadvantages: ['Re-expands shallow states across threshold iterations', 'Without stronger combined heuristics, God’s-number (20-move) scrambles still take high node counts'],
+    cubeApplication: 'Queries the admissible CornerDB along the active BitBoardModel path and tracks every threshold iteration.',
+  },
+  {
+    id: 'KOCIEMBA',
+    name: 'Kociemba Two-Phase',
+    shortName: 'Kociemba',
+    tier: 'Primary',
+    accent: 'purple',
+    badgeClass: 'bg-purple-50 text-purple-700 border-purple-200',
+    chartColor: '#7c3aed',
+    tagline: 'Group-theoretic subgroup reduction G0 → G1 → Solved',
+    formula: 'G1 = <U, D, R2, L2, F2, B2>',
+    defaultLimits: { maxDepth: 25, maxNodes: 5000000, maxMemoryMB: 256, timeoutMs: 15000 },
+    principle:
+      'Splits solving into two coordinate-indexed IDA* phases. Phase 1 maps any cube into subgroup G1 where corner twists = 0, edge flips = 0, and middle-layer edges reside in the middle slice. Phase 2 solves within G1 using only {U, U\', U2, D, D\', D2, L2, R2, F2, B2}.',
+    dataStructures: ['Coordinate Move Tables (Twist, Flip, Slice, CP, UDEP, SP)', 'Phase 1 Pruning Tables (Slice×Flip, Slice×Twist)', 'Phase 2 Pruning Tables (SlicePerm×CP, SlicePerm×UDEP)'],
+    timeComplexity: 'Solves arbitrary 20–25+ move random 3×3 scrambles in ~1–45 ms by decomposing a 4.3×10^19 space into two tiny spaces (~2.2×10^9 and ~1.9×10^10).',
+    spaceComplexity: 'O(1) fixed ~5.8 MB for coordinate move & pruning tables plus O(d) IDA* stack.',
+    advantages: ['Solves arbitrary full 3×3 scrambles reliably in milliseconds', 'Produces short ~18–24 move near-optimal solutions', 'Uses dedicated subgroup coordinates separate from A* PDBs'],
+    disadvantages: ['First valid Phase 1 + Phase 2 solution is near-optimal rather than strictly globally optimal without extended search', 'Requires coordinate table initialization (~4 ms cached)'],
+    cubeApplication: 'Uses 6 move tables and 4 BFS-built pruning tables derived directly from BitBoardModel quarter turns.',
+  },
+  {
+    id: 'BFS',
+    name: 'Breadth-First Search',
+    shortName: 'BFS',
+    tier: 'Original Baseline',
+    accent: 'amber',
+    badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
+    chartColor: '#d97706',
+    tagline: 'Uninformed level-order shortest-path search (depth-limited)',
+    formula: 'O(b^d) states at depth d (b ≈ 13.34)',
+    defaultLimits: { maxDepth: 5, maxNodes: 400000, maxMemoryMB: 256, timeoutMs: 8000 },
+    principle:
+      'Explores all states at depth 1, then depth 2, etc., using a FIFO queue and a visited hash map. Guaranteed shortest path if found within resource caps, but explodes exponentially after depth 5–6.',
+    dataStructures: ['FIFO Queue (std::queue)', 'Visited State Hash Map (std::unordered_map)', 'Depth Queue'],
+    timeComplexity: 'O(b^d) where b = 18 (or ~13.34 pruned). Depth 6 already exceeds ~6M states; arbitrary 20-move scrambles are computationally infeasible.',
+    spaceComplexity: 'O(b^d) — stores every frontier and visited node in memory, exhausting hundreds of MB by depth 5–6.',
+    advantages: ['Simple uninformed baseline guaranteeing optimal depth when reachable', 'No heuristic required'],
+    disadvantages: ['Exponential memory & time explosion', 'Cannot solve standard 10–20 move scrambles without hitting resource limits'],
+    cubeApplication: 'Preserves the original Bfs.hpp queue & visited map with configurable depth, node, memory, and time caps.',
+  },
+  {
+    id: 'DFS',
+    name: 'Depth-First Search',
+    shortName: 'DFS',
+    tier: 'Original Baseline',
+    accent: 'rose',
+    badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
+    chartColor: '#e11d48',
+    tagline: 'Uninformed depth-limited backtracking search',
+    formula: 'Space: O(d), Time: O(b^d)',
+    defaultLimits: { maxDepth: 5, maxNodes: 400000, maxMemoryMB: 128, timeoutMs: 8000 },
+    principle:
+      'Recursively explores one move sequence down to maxDepth before backtracking. Uses a path-visited map to prevent immediate cycles and same-face pruning to avoid redundant turns.',
+    dataStructures: ['Recursion Call Stack', 'Backtracking Visited Hash Map', 'Move Path Vector'],
+    timeComplexity: 'O(b^d) — explores exponentially many dead-end branches without heuristic guidance.',
+    spaceComplexity: 'O(d) — stores only the active recursion path (~1 KB), avoiding BFS’s memory explosion.',
+    advantages: ['Tiny O(d) memory footprint', 'Useful academic contrast against BFS and IDA*'],
+    disadvantages: ['Does not guarantee shortest solution', 'Gets trapped exploring huge subtrees; hits depth/node limits on non-trivial scrambles'],
+    cubeApplication: 'Preserves the original Dfs.hpp recursive backtracking solver with configurable depth, node, and timeout limits.',
+  },
+];
+
+export const ALGO_MAP = Object.fromEntries(ALGORITHMS.map((a) => [a.id, a]));
+
+export function formatBytes(bytes) {
+  if (bytes == null || Number.isNaN(bytes)) return 'N/A';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
