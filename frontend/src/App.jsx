@@ -26,6 +26,7 @@ import {
 } from './cube/cubeModel.js';
 import { soundEngine } from './utils/soundEngine.js';
 
+const SolutionHistoryPage = lazy(() => import('./pages/SolutionHistoryPage.jsx'));
 const MultiCubePage = lazy(() => import('./pages/MultiCubePage.jsx'));
 const DashboardPage = lazy(() => import('./pages/DashboardPage.jsx'));
 const ComparisonPage = lazy(() => import('./pages/ComparisonPage.jsx'));
@@ -45,6 +46,7 @@ const NAV_ITEMS = [
   { id: 'cube', label: 'Interactive Cube', icon: Box },
   { id: 'multi', label: 'Multi-size Cube Lab', icon: Box },
   { id: 'compare', label: 'Algorithm Comparison', icon: GitCompare },
+  { id: 'history', label: 'Solution History', icon: BookOpen },
   { id: 'learn', label: 'Algorithm Learning', icon: BookOpen },
   { id: 'settings', label: 'Settings', icon: SettingsIcon },
 ];
@@ -68,6 +70,17 @@ export default function App() {
   const [isSolving, setIsSolving] = useState(false);
   const [solveError, setSolveError] = useState('');
   const [lastResult, setLastResult] = useState(null);
+  const [solutionRecords, setSolutionRecords] = useState(() => {
+    try {
+      const records = JSON.parse(localStorage.getItem('cubemind.history.v1') || '[]');
+      return Array.isArray(records) ? records.filter(r => r && typeof r.state === 'string' && r.result && typeof r.id === 'string').slice(0,100) : [];
+    } catch { return []; }
+  });
+  const [historyStorageError, setHistoryStorageError] = useState(false);
+  useEffect(() => {
+    try { localStorage.setItem('cubemind.history.v1', JSON.stringify(solutionRecords)); setHistoryStorageError(false); }
+    catch { setHistoryStorageError(true); }
+  }, [solutionRecords]);
   const [comparisonResults, setComparisonResults] = useState([]);
   const abortControllerRef = useRef(null);
 
@@ -266,6 +279,8 @@ export default function App() {
         signal: controller.signal,
       });
       setLastResult(res);
+      const record = { id: globalThis.crypto?.randomUUID?.() || Date.now()+'-'+Math.random(), createdAt: new Date().toISOString(), state: startSnapshot, result: res };
+      setSolutionRecords(prev => [record, ...prev].slice(0,100));
 
       if (res.solved && res.validated && res.moves?.length > 0) {
         setPlaybackSession({
@@ -604,6 +619,18 @@ export default function App() {
           )}
 
           {page === 'multi' && <MultiCubePage />}
+
+          {page === 'history' && <>
+            {historyStorageError && <p className="text-sm text-amber-700">Browser storage unavailable; export your records before closing.</p>}
+            <SolutionHistoryPage records={solutionRecords} onClear={()=>setSolutionRecords([])} onReplay={(state,result)=>{
+              if (isSolving) return;
+              try {
+                if (!result.validated || !result.solved || !isSolvedState(applyMoves(state,result.moves))) throw new Error('Invalid saved solution');
+                setHistory([]); setRedoStack([]); setLastScrambleMoves([]);
+                handleLoadSolutionToCube(state,result);
+              } catch { setPage('cube'); setSolveError('Saved solution failed replay validation.'); }
+            }} />
+          </>}
 
           {page === 'learn' && <LearningPage />}
 
